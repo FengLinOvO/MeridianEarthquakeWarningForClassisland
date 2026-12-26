@@ -30,7 +30,7 @@
                 Padding="14">
           <StackPanel Spacing="8">
             <ComboBox x:Name="SourceBox"/>
-            <TextBlock Text="Meridian Nexu API 采用 WebSocket 连接，需填写 API Token；MIUI API 采用 POST 请求，无需鉴权。二者提供的内容完全一致，MIUI API 受限于预警源返回内容较多及网络因素，预警可能存在 1-3 秒延迟。"
+            <TextBlock Text="Meridian Nexus API 采用 WebSocket 连接，需填写 API Token；MIUI API 采用 POST 请求，无需鉴权。二者提供的内容完全一致，MIUI API 受限于预警源返回内容较多及网络因素，预警可能存在 1-3 秒延迟。"
                        TextWrapping="Wrap"
                        FontSize="13"/>
           </StackPanel>
@@ -187,6 +187,23 @@
                       TickFrequency="1"
                       IsSnapToTickEnabled="True"/>
             </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="音频输出设备"
+                         VerticalAlignment="Center"/>
+              <ComboBox x:Name="AudioOutputBox"
+                        HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Name}"
+                               TextWrapping="Wrap"/>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock Text="选择地震预警提醒音频的播放设备；默认为系统默认输出设备。"
+                         FontSize="12"
+                         Opacity="0.7"
+                         TextWrapping="Wrap"/>
+            </StackPanel>
             <TextBlock Text="注意：提醒-高级设置内的“启用提醒语音”不适用于本插件；在启用独立UI绘制时如需弹窗置顶，提醒-高级设置内的“置顶提醒”不适用于独立UI，请启用提醒-基本设置-提醒设置内的“地震预警UI置顶”。"
                        TextWrapping="Wrap"
                        Foreground="#E06C6C"/>
@@ -201,12 +218,52 @@
               Background="#33FFFFFF"
               Margin="0,8,0,0"/>
 
-      <StackPanel Spacing="6">
+      <StackPanel Spacing="8">
         <TextBlock Text="免责声明"
                    FontSize="18"
                    FontWeight="Bold"/>
-        <TextBlock Text="·地震预警信息由中国地震台网中心产出并下发，通过 Meridian Nexu API 或 MIUI API 接收；作者不对地震预警信息的准确性、有效性等作任何承诺与保证，对于使用任何API造成的一切后果与作者无关。&#10;·本插件仅通过所接入API获取到的地震预警信息进行高可视化展示，非地震预测。&#10;·作者对因信息延迟、误报或漏报所造成的任何损失不承担法律责任，请以官方发布信息为准。&#10;·本项目开发采用Vibe Coding，发布前经过人工审查，欢迎提出建议。"
-                   TextWrapping="Wrap"/>
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="Auto,*"
+                ColumnSpacing="8">
+            <TextBlock Text="•"
+                       FontSize="18"
+                       Margin="0,-3,0,0"
+                       VerticalAlignment="Top"/>
+            <TextBlock Grid.Column="1"
+                       Text="地震预警信息由中国地震台网中心产出并下发，通过 Meridian Nexus API 或 MIUI API 接收；作者不对地震预警信息的准确性、有效性等作任何承诺与保证，对于使用任何API造成的一切后果与作者无关。"
+                       TextWrapping="Wrap"/>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*"
+                ColumnSpacing="8">
+            <TextBlock Text="•"
+                       FontSize="18"
+                       Margin="0,-3,0,0"
+                       VerticalAlignment="Top"/>
+            <TextBlock Grid.Column="1"
+                       Text="本插件仅通过所接入API获取到的地震预警信息进行高可视化展示，非地震预测。"
+                       TextWrapping="Wrap"/>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*"
+                ColumnSpacing="8">
+            <TextBlock Text="•"
+                       FontSize="18"
+                       Margin="0,-3,0,0"
+                       VerticalAlignment="Top"/>
+            <TextBlock Grid.Column="1"
+                       Text="作者对因信息延迟、误报或漏报所造成的任何损失不承担法律责任，请以官方发布信息为准。"
+                       TextWrapping="Wrap"/>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*"
+                ColumnSpacing="8">
+            <TextBlock Text="•"
+                       FontSize="18"
+                       Margin="0,-3,0,0"
+                       VerticalAlignment="Top"/>
+            <TextBlock Grid.Column="1"
+                       Text="本项目开发采用Vibe Coding，发布前经过人工审查，欢迎提出建议。"
+                       TextWrapping="Wrap"/>
+          </Grid>
+        </StackPanel>
       </StackPanel>
 
       <StackPanel Spacing="6">

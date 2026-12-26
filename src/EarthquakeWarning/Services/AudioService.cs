@@ -5,17 +5,25 @@ namespace Meridian.EarthquakeWarning.Services;
 
 public sealed record AudioCue(string FileName, double StartSeconds, double DelaySeconds = 0);
 
+public sealed record AudioOutputDevice(string Id, string Name)
+{
+    public override string ToString() => Name;
+}
+
 public sealed class AudioService
 {
+    private const string DefaultDeviceName = "默认设备";
+
     private readonly string _audioDirectory;
     private readonly object _gate = new();
 
     private CancellationTokenSource? _currentCts;
-    private WaveOutEvent? _currentOutput;
+    private IWavePlayer? _currentOutput;
     private Task _playbackTask = Task.CompletedTask;
     private readonly List<CancellationTokenSource> _overlayCts = [];
-    private readonly List<WaveOutEvent> _overlayOutputs = [];
+    private readonly List<IWavePlayer> _overlayOutputs = [];
     private float? _originalMasterVolume;
+    private string? _originalVolumeDeviceId;
     private DateTime _lastVolumeRestoreDeadline = DateTime.MinValue;
     private volatile bool _playing;
 
@@ -27,6 +35,93 @@ public sealed class AudioService
             ?? AppContext.BaseDirectory;
 
         _audioDirectory = Path.Combine(pluginDirectory, "Assets", "Audio");
+    }
+
+    /// <summary>
+    /// 枚举当前活动的音频输出设备，返回完整的设备名称（使用 Core Audio 的 FriendlyName，而非会被截断的 WinMM 设备名）。
+    /// </summary>
+    public IReadOnlyList<AudioOutputDevice> GetOutputDevices()
+    {
+        var devices = new List<AudioOutputDevice>();
+
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                try
+                {
+                    var id = device.ID;
+                    var name = device.FriendlyName;
+
+                    if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(name))
+                        devices.Add(new AudioOutputDevice(id, name));
+                }
+                catch { }
+                finally
+                {
+                    try { device.Dispose(); }
+                    catch { }
+                }
+            }
+        }
+        catch { }
+
+        return devices;
+    }
+
+    public static string GetDefaultDeviceDisplayName() => DefaultDeviceName;
+
+    private MMDevice? TryResolveOutputDevice(string? deviceId)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+
+            if (!string.IsNullOrWhiteSpace(deviceId))
+            {
+                foreach (var candidate in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                {
+                    if (string.Equals(candidate.ID, deviceId, StringComparison.OrdinalIgnoreCase))
+                        return candidate;
+
+                    candidate.Dispose();
+                }
+            }
+
+            return enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private IWavePlayer InitOutput(IWaveProvider provider)
+    {
+        var device = TryResolveOutputDevice(Plugin.Current?.Settings.AudioOutputDeviceId);
+
+        if (device is not null)
+        {
+            WasapiOut? wasapiOut = null;
+
+            try
+            {
+                wasapiOut = new WasapiOut(device, AudioClientShareMode.Shared, true, 200);
+                wasapiOut.Init(provider);
+                return wasapiOut;
+            }
+            catch
+            {
+                try { wasapiOut?.Dispose(); }
+                catch { }
+            }
+        }
+
+        var waveOut = new WaveOutEvent();
+        waveOut.Init(provider);
+        return waveOut;
     }
 
     private string GetAudioPath(string fileName)
@@ -106,12 +201,10 @@ public sealed class AudioService
         if (start > 0)
             reader.CurrentTime = TimeSpan.FromSeconds(start);
 
-        using var output = new WaveOutEvent();
+        using var output = InitOutput(reader);
 
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         output.PlaybackStopped += (_, _) => completion.TrySetResult();
-
-        output.Init(reader);
 
         using var registration = token.Register(() =>
         {
@@ -171,9 +264,9 @@ public sealed class AudioService
     public void StopAll()
     {
         CancellationTokenSource? cts;
-        WaveOutEvent? output;
+        IWavePlayer? output;
         CancellationTokenSource[] overlays;
-        WaveOutEvent[] overlayOutputs;
+        IWavePlayer[] overlayOutputs;
 
         lock (_gate)
         {
@@ -207,10 +300,11 @@ public sealed class AudioService
     {
         try
         {
-            var endpoint = new MMDeviceEnumerator()
-                .GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            using var endpoint = TryResolveOutputDevice(Plugin.Current?.Settings.AudioOutputDeviceId);
+            if (endpoint is null) return;
 
             _originalMasterVolume ??= endpoint.AudioEndpointVolume.MasterVolumeLevelScalar;
+            _originalVolumeDeviceId ??= endpoint.ID;
 
             endpoint.AudioEndpointVolume.MasterVolumeLevelScalar = Math.Clamp(level, 0, 100) / 100f;
             _lastVolumeRestoreDeadline = DateTime.UtcNow.AddSeconds(10);
@@ -220,19 +314,23 @@ public sealed class AudioService
 
     public void RestoreMasterVolume()
     {
-        if (_originalMasterVolume is null)
+        var originalLevel = _originalMasterVolume;
+        var originalDeviceId = _originalVolumeDeviceId;
+
+        _originalMasterVolume = null;
+        _originalVolumeDeviceId = null;
+
+        if (originalLevel is null)
             return;
 
         try
         {
-            var endpoint = new MMDeviceEnumerator()
-                .GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            using var endpoint = TryResolveOutputDevice(originalDeviceId);
+            if (endpoint is null) return;
 
-            endpoint.AudioEndpointVolume.MasterVolumeLevelScalar = _originalMasterVolume.Value;
+            endpoint.AudioEndpointVolume.MasterVolumeLevelScalar = originalLevel.Value;
         }
         catch (Exception ex) { ErrorReporter.Report(ex, "AudioService.RestoreMasterVolume", true); }
-
-        _originalMasterVolume = null;
     }
 
     public void ScheduleRestoreAfter10Seconds()

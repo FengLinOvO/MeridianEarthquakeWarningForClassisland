@@ -39,7 +39,7 @@ public partial class GeneralSettingsPage : NotificationProviderControlBase
 
         SourceBox.ItemsSource = new[]
         {
-            "Meridian Nexu API",
+            "Meridian Nexus API",
             "MIUI API"
         };
 
@@ -108,6 +108,38 @@ public partial class GeneralSettingsPage : NotificationProviderControlBase
         ReleaseBox.ValueChanged += (_, _) => SaveUi();
         LatitudeBox.LostFocus += (_, _) => SaveUi();
         LongitudeBox.LostFocus += (_, _) => SaveUi();
+
+        AudioOutputBox.SelectionChanged += (_, _) =>
+        {
+            if (AudioOutputBox.SelectedItem is AudioOutputDevice device)
+            {
+                Settings.AudioOutputDeviceId = device.Id;
+                Store.Save();
+            }
+        };
+    }
+
+    private void LoadAudioOutputDevices()
+    {
+        var devices = new List<AudioOutputDevice>
+        {
+            new("", AudioService.GetDefaultDeviceDisplayName())
+        };
+
+        try
+        {
+            var audio = Plugin.AudioServiceInstance ?? new AudioService();
+            devices.AddRange(audio.GetOutputDevices());
+        }
+        catch { }
+
+        AudioOutputBox.ItemsSource = devices;
+
+        var selected = devices.FirstOrDefault(x =>
+                           string.Equals(x.Id, Settings.AudioOutputDeviceId, StringComparison.OrdinalIgnoreCase))
+                       ?? devices[0];
+
+        AudioOutputBox.SelectedItem = selected;
     }
 
     private void SyncVolumeUi()
@@ -134,6 +166,7 @@ public partial class GeneralSettingsPage : NotificationProviderControlBase
         ForceVolumeBox.IsChecked = Settings.ForceVolume;
         VolumeSlider.Value = Math.Clamp(Settings.ForceVolumeLevel, 0, 100);
         SyncVolumeUi();
+        LoadAudioOutputDevices();
         ApiConnectionText.Text = Settings.ApiConnectionTimeText;
         ApiRecentText.Text = "API最近数据：" + Settings.ApiRecentDataText;
 
@@ -192,6 +225,10 @@ public partial class GeneralSettingsPage : NotificationProviderControlBase
         Settings.TopMost = TopmostBox.IsChecked == true;
         Settings.ForceVolume = ForceVolumeBox.IsChecked == true;
         Settings.ForceVolumeLevel = (int)Math.Round(VolumeSlider.Value);
+
+        if (AudioOutputBox.SelectedItem is AudioOutputDevice device)
+            Settings.AudioOutputDeviceId = device.Id;
+
         Store.Save();
     }
 

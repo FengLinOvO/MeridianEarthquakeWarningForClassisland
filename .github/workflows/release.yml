@@ -56,6 +56,15 @@ jobs:
           $md5 = (Get-FileHash $package -Algorithm MD5).Hash.ToLowerInvariant()
           $body = '<!-- CLASSISLAND_PKG_MD5 {"Meridian.EarthquakeWarning.cipx": "' + $md5 + '"} -->'
           Set-Content -Path (Join-Path $releaseDir 'checksums.md') -Value $body -Encoding UTF8
+          $notes = @(
+            $body,
+            '',
+            '## 更新日志',
+            '',
+            '1.增加代码冗余性，以解决部分插件的设计问题导致对本插件运行造成不同程度的干扰',
+            '2.修复部分错误的文本描述'
+          ) -join "`n"
+          Set-Content -Path (Join-Path $releaseDir 'release-notes.md') -Value $notes -Encoding UTF8
           Write-Host "MD5: $md5"
 
       - name: Publish GitHub Release
@@ -64,9 +73,9 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: 地震预警 ${{ github.ref_name }}
           generate_release_notes: true
-          body_path: release-assets/checksums.md
+          body_path: release-assets/release-notes.md
           files: |
             release-assets/Meridian.EarthquakeWarning.cipx
             release-assets/checksums.md
 
-# Release workflow maintenance: 1.3.3.1
+# Release workflow maintenance: 1.3.3.2

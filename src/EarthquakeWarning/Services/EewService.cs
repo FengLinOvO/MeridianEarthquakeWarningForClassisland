@@ -53,8 +53,8 @@ public sealed partial class EewService : BackgroundService
 
             try
             {
-                if (CurrentSource == ApiSource.Miui) await IterateMiuiAsync(linked.Token);
-                else await IterateMeridianAsync(linked.Token);
+                if (CurrentSource == ApiSource.Miui) await IterateMiuiAsync(linked.Token).ConfigureAwait(false);
+                else await IterateMeridianAsync(linked.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (OperationCanceledException) { }
@@ -70,7 +70,7 @@ public sealed partial class EewService : BackgroundService
         if (apiToken.Length == 0)
         {
             SetStatus(ApiSource.Meridian, TokenMissingText);
-            await Task.Delay(TimeSpan.FromSeconds(3), token);
+            await Task.Delay(TimeSpan.FromSeconds(3), token).ConfigureAwait(false);
             return;
         }
 
@@ -80,18 +80,18 @@ public sealed partial class EewService : BackgroundService
         try
         {
             using var ws = new ClientWebSocket();
-            await ws.ConnectAsync(new Uri(ApiUrl), token);
+            await ws.ConnectAsync(new Uri(ApiUrl), token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             connected = true;
             start = DateTime.UtcNow;
             SetStatus(ApiSource.Meridian, $"API连接于：{NowBeijing():yyyy-MM-dd HH:mm:ss}");
-            await ws.SendAsync(Encoding.UTF8.GetBytes(apiToken), WebSocketMessageType.Text, true, token);
-            await ReceiveLoopAsync(ws, token);
+            await ws.SendAsync(Encoding.UTF8.GetBytes(apiToken), WebSocketMessageType.Text, true, token).ConfigureAwait(false);
+            await ReceiveLoopAsync(ws, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex) { SetStatus(ApiSource.Meridian, $"连接失败：{ex.Message}"); }
 
-        if (!connected || DateTime.UtcNow - start < RetryInterval) await Task.Delay(RetryInterval, token);
+        if (!connected || DateTime.UtcNow - start < RetryInterval) await Task.Delay(RetryInterval, token).ConfigureAwait(false);
     }
 
     private async Task ReceiveLoopAsync(ClientWebSocket ws, CancellationToken token)
@@ -101,7 +101,7 @@ public sealed partial class EewService : BackgroundService
 
         while (ws.State == WebSocketState.Open && !token.IsCancellationRequested)
         {
-            var result = await ws.ReceiveAsync(buffer, token);
+            var result = await ws.ReceiveAsync(buffer, token).ConfigureAwait(false);
 
             if (result.MessageType == WebSocketMessageType.Close)
             {
@@ -139,7 +139,7 @@ public sealed partial class EewService : BackgroundService
             Plugin.Current!.Settings.ApiRecentDataText =
                 $"中国地震预警网第{d.Updates}报，{d.ShockTime}在{d.PlaceName}附近({d.Latitude:0.###},{d.Longitude:0.###})正在发生{d.Magnitude}级地震，震源深度{depth:0.#}km，预估最大烈度{d.EpiIntensity:0.#}";
 
-            try { await _engine.ProcessAsync(d, false, token); }
+            try { await _engine.ProcessAsync(d, false, token).ConfigureAwait(false); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { ErrorReporter.Report(ex, "EewService.ProcessAsync", true); }
         }
@@ -149,29 +149,29 @@ public sealed partial class EewService : BackgroundService
     {
         try
         {
-            await RequestMiuiAsync(token);
-            await Task.Delay(MiuiPollInterval, token);
+            await RequestMiuiAsync(token).ConfigureAwait(false);
+            await Task.Delay(MiuiPollInterval, token).ConfigureAwait(false);
         }
         catch (TaskCanceledException) when (!token.IsCancellationRequested)
         {
             SetStatus(ApiSource.Miui, "最近验证失败：请求超时");
-            await Task.Delay(RetryInterval, token);
+            await Task.Delay(RetryInterval, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
             SetStatus(ApiSource.Miui, $"最近验证失败：{ex.Message}");
-            await Task.Delay(RetryInterval, token);
+            await Task.Delay(RetryInterval, token).ConfigureAwait(false);
         }
     }
 
     private async Task RequestMiuiAsync(CancellationToken token)
     {
         using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["version"] = "2", ["sign"] = MiuiSign });
-        using var response = await MiuiClient.PostAsync(MiuiUrl, content, token);
+        using var response = await MiuiClient.PostAsync(MiuiUrl, content, token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
 
-        var json = await response.Content.ReadAsStringAsync(token);
+        var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         SetStatus(ApiSource.Miui, $"最近验证时间：{NowBeijing():yyyy-MM-dd HH:mm:ss}");
 
@@ -211,7 +211,7 @@ public sealed partial class EewService : BackgroundService
         Plugin.Current!.Settings.ApiRecentDataText =
             $"中国地震预警网第{d.Updates}报，{d.ShockTime}在{d.PlaceName}附近({d.Latitude:0.###},{d.Longitude:0.###})正在发生{d.Magnitude}级地震，震源深度{depth:0.#}km";
 
-        try { await _engine.ProcessAsync(d, false, token); }
+        try { await _engine.ProcessAsync(d, false, token).ConfigureAwait(false); }
         catch (OperationCanceledException) { }
         catch (Exception ex) { ErrorReporter.Report(ex, "EewService.ProcessAsync", true); }
     }

@@ -10,7 +10,7 @@ public partial class EewService
 
         _simulationRunning = true;
 
-        try { await _engine.RunSimulationAsync(); }
+        try { await _engine.RunSimulationAsync().ConfigureAwait(false); }
         finally { _simulationRunning = false; }
     }
 
