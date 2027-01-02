@@ -26,6 +26,7 @@ public sealed class WarningEngine
     private double _lastCountdown;
     private DateTime _lastReceivedBeijing;
     private bool _audioSuppressed;
+    private bool _arrivalAudioPlayed;
     private bool _isActive;
     private Task? _ticker;
     private CancellationTokenSource? _simulation;
@@ -77,8 +78,6 @@ public sealed class WarningEngine
 
         var countdown = WaveArrivalCalculator.GetCountdownSeconds(distance, shockTime, now);
 
-        var isArrived = countdown <= 0;
-
         bool isWarningActive;
 
         lock (_sync) isWarningActive = _isActive;
@@ -121,6 +120,8 @@ public sealed class WarningEngine
             _lastReceivedBeijing = now;
             _isActive = true;
 
+            if (isFirst) _arrivalAudioPlayed = false;
+
             if (allowReopen) _audioSuppressed = false;
         }
 
@@ -142,11 +143,7 @@ public sealed class WarningEngine
 
         if (isFirst) StartTicker(cancellationToken);
 
-        var inAudioWindow = countdown > 0 && countdown <= LongAudioCountdownSeconds;
-
-        var mayPlayAudio = isSimulation || inAudioWindow || (isArrived && isWarningActive) || state.Tier == WarningTier.BlueNoFeel;
-
-        if (settings.EnableAlertSound && !_audioSuppressed && mayPlayAudio)
+        if (settings.EnableAlertSound && !_audioSuppressed)
             PlayReportAudio(state, countdown, isFirst, isUpdateReport, tierChanged, driftExceeded, cancellationToken);
 
         return Task.CompletedTask;
@@ -229,6 +226,7 @@ public sealed class WarningEngine
             _lastCountdown = 0;
             _lastReceivedBeijing = default;
             _audioSuppressed = false;
+            _arrivalAudioPlayed = false;
         }
 
         _audio.StopAll();
@@ -304,6 +302,7 @@ public sealed class WarningEngine
             _isActive = false;
             _state = null;
             _audioSuppressed = false;
+            _arrivalAudioPlayed = false;
         }
 
         _audio.StopAll();
@@ -324,18 +323,27 @@ public sealed class WarningEngine
 
     private List<AudioCue> BuildAudioCues(WarningTier tier, double countdown, bool isFirst, bool tierChanged, bool driftExceeded)
     {
+        if (countdown <= 0)
+        {
+            // 首次进入“已到达”阶段时，即使此前的倒计时音频刚好播完，也要播放到达音频。
+            if (isFirst || !_arrivalAudioPlayed)
+            {
+                _arrivalAudioPlayed = true;
+                return ArrivalCues(tier);
+            }
+
+            // 到达音频仍在播放时收到等级变化更新报，再播放一次新等级的到达音频；
+            // 到达音频已结束则不再补播，只保留更新报叠加音。
+            if (_audio.IsPlaying && tierChanged) return ArrivalCues(tier);
+
+            return [];
+        }
+
         if (tier == WarningTier.BlueNoFeel)
         {
             if (!isFirst && !tierChanged && !driftExceeded) return [];
 
             return BuildBlueNoFeelCues(countdown, isFirst);
-        }
-
-        if (countdown <= 0)
-        {
-            if (!isFirst && !_audio.IsPlaying) return [];
-
-            return ArrivalCues(tier);
         }
 
         if (isFirst)
@@ -366,13 +374,6 @@ public sealed class WarningEngine
 
     private List<AudioCue> BuildBlueNoFeelCues(double countdown, bool isFirst)
     {
-        if (countdown <= 0)
-        {
-            if (!isFirst && !_audio.IsPlaying) return [];
-
-            return ArrivalCues(WarningTier.BlueNoFeel);
-        }
-
         if (countdown >= BlueNoFeelLongThreshold)
         {
             const string blue = "eew_blue_nofeel.mp3";

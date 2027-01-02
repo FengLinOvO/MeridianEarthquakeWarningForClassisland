@@ -8,7 +8,7 @@ repoName: MeridianEarthquakeWarningForClassisland
 assetsRoot: main/src/EarthquakeWarning
 artifactName: Meridian.EarthquakeWarning.cipx
 tagPattern: 1.*.*.*
-version: 1.3.3.2
+version: 1.3.4.0
 apiVersion: 2.1.0.1
 author: Meridian TEAM
 supportedOSPlatforms:
